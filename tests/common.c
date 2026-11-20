@@ -153,6 +153,12 @@ void test_one_second(void **state)
         MSTP_IN_one_second(br);
 }
 
+void test_ticks(void **state, int n)
+{
+    while (n--)
+        test_one_second(state);
+}
+
 void link_ports(port_t *p1, port_t *p2)
 {
     mock_port_t *mp1 = (mock_port_t *)p1;

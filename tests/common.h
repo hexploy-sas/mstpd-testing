@@ -53,5 +53,7 @@ int port_last_tx_bpdu(port_t *p, bpdu_t **data, size_t *len);
 void port_reset_last_tx_bpdu(port_t *p);
 /* advances the time of all bridges by one tick (second) */
 void test_one_second(void **state);
+/* advances the time of all bridges by n ticks */
+void test_ticks(void **state, int n);
 
 #endif
