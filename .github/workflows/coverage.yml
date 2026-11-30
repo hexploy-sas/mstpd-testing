@@ -5,11 +5,15 @@ on: [ push, pull_request ]
 jobs:
   coverage:
     runs-on: ubuntu-latest
+    env:
+      # same kernel as the ftest-sys workflow
+      KERNEL_VERSION: v7.1.13
     steps:
     - uses: actions/checkout@v4
-    - name: install dependencies
-      shell: bash
-      run: sudo apt-get update && sudo apt-get -y install libcmocka-dev gcovr
+    - uses: ./.github/actions/ftest-vm
+      with:
+        kernel-version: ${{ env.KERNEL_VERSION }}
+        packages: gcovr
     - name: build with coverage
       shell: bash
       run: |
@@ -18,9 +22,16 @@ jobs:
         # configure test programs leave coverage notes without sources
         rm -f ./*conftest*.gcno ./*conftest*.gcda
         make -j"$(nproc)"
+        make -j"$(nproc)" tests/sys/ftest_ring tests/sys/ftest_neighbour \
+          tests/sys/ftest_ports tests/sys/ftest_access tests/sys/ftest_helper
     - name: unit tests
       shell: bash
       run: make -j"$(nproc)" check
+    # mstpd and mstpctl write their coverage data in the build directory,
+    # shared with the VM
+    - name: ftest-sys in a VM
+      shell: bash
+      run: make -s check-sys-vm VNG_KERNEL="-r $KERNEL_RELEASE"
     - name: coverage report
       shell: bash
       run: |
@@ -29,12 +40,18 @@ jobs:
               --html-details coverage/index.html --txt coverage/coverage.txt
         cat coverage/coverage.txt
         {
-          echo '### Coverage, all sources'
+          echo '### Coverage, all sources (utest, ftest-sim, ftest-sys)'
           echo '```'
           gcovr --root . --exclude 'tests/' --print-summary \
                 --json-summary coverage/summary.json
           echo '```'
         } >> "$GITHUB_STEP_SUMMARY"
+        # per-file figures as a notice
+        python3 -c 'import json; d = json.load(open("coverage/summary.json")); \
+          print("::notice title=coverage::" + "%0A".join("%s %.1f%% lines" \
+          % (f["filename"], f["line_percent"]) for f in d["files"]) \
+          + "%%0Atotal %.1f%% lines, %.1f%% branches" \
+          % (d["line_percent"], d["branch_percent"]))'
     - name: coverage gate (mstp.c at least 80 % lines, 65 % branches)
       shell: bash
       run: |
