@@ -1,0 +1,57 @@
+name: checks
+
+on: [ push, pull_request ]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # unit and simulation tests with ASan and UBSan: any report aborts
+          # the test program, so the test fails
+          - build: sanitizers
+            cflags: >-
+              -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all
+              -fno-omit-frame-pointer
+            ldflags: -fsanitize=address,undefined
+            werror: ""
+          # optimised build with the Yocto target flags, warnings as errors:
+          # some gcc warnings only show with optimisation and _FORTIFY_SOURCE
+          - build: yocto-flags
+            cflags: >-
+              -O2 -pipe -g -fstack-protector-strong -D_FORTIFY_SOURCE=2
+              -Wformat -Wformat-security -Werror=format-security
+            ldflags: >-
+              -Wl,-O1 -Wl,--hash-style=gnu -Wl,--as-needed
+              -fstack-protector-strong -Wl,-z,relro,-z,now
+            werror: -Werror
+    name: checks (${{ matrix.build }})
+    steps:
+    - uses: actions/checkout@v4
+    - name: install cmocka
+      shell: bash
+      run: |
+        sudo apt-get -o Acquire::Retries=3 update
+        sudo apt-get -o Acquire::Retries=3 -y install libcmocka-dev
+    - name: build
+      shell: bash
+      run: |
+        ./autogen.sh
+        # -Werror only at make time, so that configure checks are not affected
+        ./configure CFLAGS="${{ matrix.cflags }}" LDFLAGS="${{ matrix.ldflags }}"
+        cflags="${{ matrix.cflags }} ${{ matrix.werror }}"
+        # check builds all first; "all check" in one parallel make would build
+        # the same objects twice at once
+        make -j"$(nproc)" CFLAGS="$cflags" check TESTS=
+        make -j"$(nproc)" CFLAGS="$cflags" \
+          tests/sys/ftest_ring tests/sys/ftest_neighbour tests/sys/ftest_ports \
+          tests/sys/ftest_access tests/sys/ftest_helper
+    - name: unit and simulation tests
+      shell: bash
+      run: |
+        if ! make -j"$(nproc)" check; then
+          cat test-suite.log
+          exit 1
+        fi
