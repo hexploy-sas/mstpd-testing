@@ -1,0 +1,67 @@
+name: coverage
+
+on: [ push, pull_request ]
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    env:
+      # same kernel as the ftest-sys workflow
+      KERNEL_VERSION: v7.1.13
+    steps:
+    - uses: actions/checkout@v4
+    - uses: ./.github/actions/ftest-vm
+      with:
+        kernel-version: ${{ env.KERNEL_VERSION }}
+        packages: gcovr
+    - name: build with coverage
+      shell: bash
+      run: |
+        ./autogen.sh
+        ./configure CFLAGS="-O0 -g --coverage" LDFLAGS="--coverage"
+        # configure test programs leave coverage notes without sources
+        rm -f ./*conftest*.gcno ./*conftest*.gcda
+        make -j"$(nproc)"
+        make -j"$(nproc)" tests/sys/ftest_ring tests/sys/ftest_neighbour \
+          tests/sys/ftest_ports tests/sys/ftest_access tests/sys/ftest_helper
+    - name: unit tests
+      shell: bash
+      run: make -j"$(nproc)" check
+    # mstpd and mstpctl write their coverage data in the build directory,
+    # shared with the VM
+    - name: ftest-sys in a VM
+      shell: bash
+      run: make -s check-sys-vm VNG_KERNEL="-r $KERNEL_RELEASE"
+    - name: coverage report
+      shell: bash
+      run: |
+        mkdir -p coverage
+        gcovr --root . --exclude 'tests/' \
+              --html-details coverage/index.html --txt coverage/coverage.txt
+        cat coverage/coverage.txt
+        {
+          echo '### Coverage, all sources (utest, ftest-sim, ftest-sys)'
+          echo '```'
+          gcovr --root . --exclude 'tests/' --print-summary \
+                --json-summary coverage/summary.json
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        # per-file figures as a notice
+        python3 -c 'import json; d = json.load(open("coverage/summary.json")); \
+          print("::notice title=coverage::" + "%0A".join("%s %.1f%% lines" \
+          % (f["filename"], f["line_percent"]) for f in d["files"]) \
+          + "%%0Atotal %.1f%% lines, %.1f%% branches" \
+          % (d["line_percent"], d["branch_percent"]))'
+    - name: coverage gate (mstp.c without MSTP-only code, at least 80 % lines, 65 % branches)
+      shell: bash
+      run: |
+        set -o pipefail
+        gcovr --root . --filter 'mstp\.c$' --json coverage/mstp.json
+        python3 tests/coverage_gate.py coverage/mstp.json 80 65 | tee gate.txt
+        { echo '### Coverage gate'; echo '```'; cat gate.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+    - name: upload report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-report
+        path: coverage/

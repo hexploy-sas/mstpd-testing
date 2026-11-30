@@ -1,0 +1,43 @@
+name: ftest-sys VM
+description: >
+  Prepare a GitHub-hosted runner for make check-sys-vm: KVM access,
+  virtme-ng and a cached Ubuntu mainline kernel. Sets KERNEL_RELEASE.
+inputs:
+  kernel-version:
+    description: Ubuntu mainline kernel version (>= v7.1 for IFLA_BR_STP_MODE)
+    required: true
+  packages:
+    description: extra apt packages
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+  - name: enable KVM
+    shell: bash
+    run: |
+      echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+        | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+      sudo udevadm control --reload-rules
+      sudo udevadm trigger --name-match=kvm
+      ls -l /dev/kvm
+  - name: install dependencies
+    shell: bash
+    run: |
+      sudo apt-get -o Acquire::Retries=3 update
+      sudo apt-get -o Acquire::Retries=3 -y install libcmocka-dev \
+        qemu-system-x86 virtme-ng ${{ inputs.packages }}
+      vng --version
+  - name: cache kernel
+    uses: actions/cache@v4
+    with:
+      path: kernel-cache
+      key: mainline-${{ inputs.kernel-version }}
+  - name: install kernel
+    shell: bash
+    run: |
+      release=$(sudo tests/sys/fetch-kernel.sh "${{ inputs.kernel-version }}" kernel-cache)
+      echo "KERNEL_RELEASE=$release" >> "$GITHUB_ENV"
+      # vng runs as the runner user
+      sudo chmod 0644 "/boot/vmlinuz-$release"
+      ls -l "/boot/vmlinuz-$release" "/lib/modules/$release/modules.dep"
