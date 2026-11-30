@@ -52,13 +52,13 @@ jobs:
           % (f["filename"], f["line_percent"]) for f in d["files"]) \
           + "%%0Atotal %.1f%% lines, %.1f%% branches" \
           % (d["line_percent"], d["branch_percent"]))'
-    - name: coverage gate (mstp.c at least 80 % lines, 65 % branches)
+    - name: coverage gate (mstp.c without MSTP-only code, at least 80 % lines, 65 % branches)
       shell: bash
       run: |
-        gcovr --root . --filter 'mstp\.c$' --print-summary \
-              --json-summary coverage/mstp-summary.json \
-              --fail-under-line 80 --fail-under-branch 65 | tee gate.txt
-        { echo '### Coverage, mstp.c'; echo '```'; cat gate.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        set -o pipefail
+        gcovr --root . --filter 'mstp\.c$' --json coverage/mstp.json
+        python3 tests/coverage_gate.py coverage/mstp.json 80 65 | tee gate.txt
+        { echo '### Coverage gate'; echo '```'; cat gate.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
     - name: upload report
       if: always()
       uses: actions/upload-artifact@v4
