@@ -2487,10 +2487,12 @@ int main(int argc, char *const *argv)
         {
             case 'h':
                 help();
-                return 0;
+                rc = 0;
+                goto out;
             case 'V':
                 printf(PACKAGE_VERSION "\n");
-                return 0;
+                rc = 0;
+                goto out;
             case 'b':
                 if (is_stdin) {
                     fprintf(stderr, "Cannot mix stdin & batch file\n");
@@ -2500,6 +2502,8 @@ int main(int argc, char *const *argv)
                     fprintf(stderr, "No batch file provided\n");
                     goto help;
                 }
+                if (batch_file)
+                    fclose(batch_file);
                 batch_file = fopen(optarg, "rb");
                 if (!batch_file) {
                     fprintf(stderr, "Could not open file '%s'\n", optarg);
@@ -2539,14 +2543,13 @@ int main(int argc, char *const *argv)
     if(ctl_client_init())
     {
         fprintf(stderr, "can't setup control connection\n");
-        return 1;
+        rc = 1;
+        goto out;
     }
 
     if (batch_file) {
         rc = process_batch_cmds(batch_file, ignore, is_stdin);
-        if (!is_stdin)
-            fclose(batch_file);
-        return rc;
+        goto out;
     }
 
     argc -= optind;
@@ -2560,7 +2563,11 @@ int main(int argc, char *const *argv)
 
 help:
     help();
-    return 1;
+    rc = 1;
+out:
+    if (batch_file && !is_stdin)
+        fclose(batch_file);
+    return rc;
 }
 
 /* Implementation of client-side functions */
