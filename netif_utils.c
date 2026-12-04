@@ -152,7 +152,11 @@ int get_bridge_portno(char *if_name)
     long res = -1;
     TSTM((fd = open(path, O_RDONLY)) >= 0, -1, "%m");
     int l;
-    TSTM((l = read(fd, buf, sizeof(buf) - 1)) >= 0, -1, "%m");
+    if(0 > (l = read(fd, buf, sizeof(buf) - 1)))
+    {
+        ERROR("Couldn't read %s: %m", path);
+        goto out;
+    }
     if(0 == l)
     {
         ERROR("Empty port index file");
