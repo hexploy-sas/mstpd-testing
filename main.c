@@ -211,7 +211,9 @@ void vDprintf(int level, const char *fmt, va_list ap)
         struct tm *local_tm;
         time(&clock);
         local_tm = localtime(&clock);
-        int l = strftime(logbuf, sizeof(logbuf) - 1, "%F %T ", local_tm);
+        int l = 0;
+        if(local_tm)
+            l = strftime(logbuf, sizeof(logbuf) - 1, "%F %T ", local_tm);
         vsnprintf(logbuf + l, sizeof(logbuf) - l - 1, fmt, ap);
         printf("%s\n", logbuf);
     }

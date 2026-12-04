@@ -25,14 +25,12 @@
 
 /*
  * assign() and cmp() macros that also do strict type-checking. See the
- * "unnecessary" pointer comparison.
- * NOTE: potential double-evaluation of the first argument in assign macro!
- *       It is the price for type-safety ;)
+ * "unnecessary" pointer comparison. In assign(), the comparison sits in
+ * sizeof, so it is not evaluated and does not read x.
  */
-#define assign(x, y) ({             \
-    typeof(x) _assign1 = (x);       \
-    typeof(y) _assign2 = (y);       \
-    (void)(&_assign1 == &_assign2); \
+#define assign(x, y) ({                                          \
+    typeof(y) _assign2 = (y);                                    \
+    (void)sizeof((typeof(x) *)NULL == (typeof(y) *)NULL);        \
     (x) = _assign2; })
 #define _ncmp(x, y) ({          \
     typeof(x) _cmp1 = (x);      \
